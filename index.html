@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PPR vs. GBM Directo — Simulación Comparativa de Retiro (v2 con Comisiones)</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap');
+  :root {
+    --bg: #0c0f14; --surface: #161b24; --surface2: #1c2230; --border: #2a3142;
+    --text: #e2e6ed; --text-dim: #8892a4;
+    --ppr: #34d399; --ppr-dim: rgba(52,211,153,0.15);
+    --gbm: #60a5fa; --gbm-dim: rgba(96,165,250,0.15);
+    --accent: #f59e0b; --danger: #ef4444; --radius: 12px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'DM Sans',sans-serif; background:var(--bg); color:var(--text); line-height:1.6; padding:24px; max-width:1400px; margin:0 auto; }
+  .header { text-align:center; margin-bottom:40px; padding:40px 20px; background:linear-gradient(135deg,rgba(52,211,153,0.08),rgba(96,165,250,0.08)); border-radius:var(--radius); border:1px solid var(--border); }
+  .header h1 { font-size:1.8rem; font-weight:700; letter-spacing:-0.02em; margin-bottom:8px; }
+  .header p { color:var(--text-dim); font-size:0.95rem; }
+  .badge { display:inline-block; padding:2px 10px; border-radius:20px; font-size:0.75rem; font-weight:600; font-family:'DM Mono',monospace; }
+  .badge-ppr { background:var(--ppr-dim); color:var(--ppr); }
+  .badge-gbm { background:var(--gbm-dim); color:var(--gbm); }
+  .badge-fee { background:rgba(239,68,68,0.15); color:var(--danger); }
+  .tabs { display:flex; gap:4px; margin-bottom:32px; background:var(--surface); padding:4px; border-radius:var(--radius); width:fit-content; margin-left:auto; margin-right:auto; }
+  .tab { padding:10px 24px; border-radius:8px; cursor:pointer; font-weight:600; font-size:0.9rem; transition:all 0.2s; border:none; background:transparent; color:var(--text-dim); }
+  .tab:hover { color:var(--text); }
+  .tab.active { background:var(--surface2); color:var(--text); box-shadow:0 2px 8px rgba(0,0,0,0.3); }
+  .section { margin-bottom:40px; }
+  .section-title { font-size:1.15rem; font-weight:700; margin-bottom:16px; display:flex; align-items:center; gap:8px; }
+  .section-title::before { content:''; width:4px; height:20px; background:var(--accent); border-radius:2px; }
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:16px; }
+  .grid-4 { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:16px; }
+  @media (max-width:768px) { .grid-2,.grid-3,.grid-4 { grid-template-columns:1fr; } body { padding:12px; } .header h1 { font-size:1.3rem; } }
+  .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:20px; }
+  .card-label { font-size:0.78rem; color:var(--text-dim); text-transform:uppercase; letter-spacing:0.06em; font-weight:600; margin-bottom:6px; }
+  .card-value { font-family:'DM Mono',monospace; font-size:1.4rem; font-weight:700; }
+  .card-sub { font-size:0.8rem; color:var(--text-dim); margin-top:4px; }
+  .ppr-color { color:var(--ppr); } .gbm-color { color:var(--gbm); } .accent-color { color:var(--accent); } .danger-color { color:var(--danger); }
+  .chart-container { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:24px; margin-bottom:24px; }
+  .chart-container canvas { max-height:400px; }
+  .comparison-table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+  .comparison-table th { text-align:left; padding:10px 12px; border-bottom:2px solid var(--border); color:var(--text-dim); font-weight:600; font-size:0.78rem; text-transform:uppercase; letter-spacing:0.04em; }
+  .comparison-table td { padding:10px 12px; border-bottom:1px solid var(--border); font-family:'DM Mono',monospace; font-size:0.85rem; }
+  .comparison-table tr:hover { background:var(--surface2); }
+  .event-timeline { display:flex; flex-direction:column; gap:12px; margin:16px 0; }
+  .event-item { display:flex; align-items:center; gap:12px; padding:12px 16px; background:var(--surface2); border-radius:8px; border-left:3px solid var(--accent); }
+  .event-item.withdrawal { border-left-color:var(--danger); }
+  .event-year { font-family:'DM Mono',monospace; font-weight:700; font-size:0.9rem; min-width:60px; }
+  .event-desc { font-size:0.85rem; color:var(--text-dim); }
+  .callout { padding:20px; border-radius:var(--radius); margin:16px 0; font-size:0.9rem; line-height:1.7; }
+  .callout-warning { background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.3); }
+  .callout-info { background:rgba(96,165,250,0.1); border:1px solid rgba(96,165,250,0.3); }
+  .callout-success { background:rgba(52,211,153,0.1); border:1px solid rgba(52,211,153,0.3); }
+  .callout-danger { background:rgba(239,68,68,0.1); border:1px solid rgba(239,68,68,0.3); }
+  .hidden { display:none; }
+  .legal-ref { font-family:'DM Mono',monospace; font-size:0.75rem; color:var(--accent); background:rgba(245,158,11,0.1); padding:2px 6px; border-radius:4px; }
+  .footnotes { margin-top:60px; padding-top:24px; border-top:1px solid var(--border); font-size:0.8rem; color:var(--text-dim); line-height:1.8; }
+  .highlight-box { border:2px solid var(--danger); background:rgba(239,68,68,0.05); border-radius:var(--radius); padding:24px; margin:24px 0; }
+  .highlight-box h3 { color:var(--danger); margin-bottom:12px; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>PPR vs. Inversión Directa S&P 500</h1>
+  <p>Simulación comparativa a 33 años · Mujer, 32 años · Horizonte al retiro (65 años)</p>
+  <div style="margin-top:12px">
+    <span class="badge badge-ppr">PPR — Art. 151 fr. V</span>
+    <span class="badge badge-gbm">GBM Directo — Art. 129</span>
+    <span class="badge badge-fee">v2 — Con comisiones de administración</span>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" onclick="switchTab('pesos')">Escenario MXN</button>
+  <button class="tab" onclick="switchTab('fx')">Escenario FX (USD→MXN)</button>
+</div>
+
+<!-- PARAMETERS -->
+<div class="section">
+  <div class="section-title">Parámetros de Simulación</div>
+  <div class="grid-4" id="params-grid"></div>
+  <div class="grid-3" style="margin-top:16px" id="fee-params-grid"></div>
+</div>
+
+<!-- EVENTS -->
+<div class="section">
+  <div class="section-title">Eventos del Ciclo de Vida</div>
+  <div class="event-timeline" id="events-timeline"></div>
+</div>
+
+<!-- ===== PESOS TAB ===== -->
+<div id="tab-pesos">
+  <div class="section">
+    <div class="section-title">Resultado Final — Escenario en Pesos</div>
+    <div class="grid-4" id="kpis-pesos"></div>
+  </div>
+
+  <!-- FEE EROSION HIGHLIGHT -->
+  <div class="highlight-box" id="fee-erosion-pesos"></div>
+
+  <div class="chart-container"><canvas id="chart-balance-pesos"></canvas></div>
+
+  <!-- Fee erosion chart -->
+  <div class="chart-container"><canvas id="chart-fees-pesos"></canvas></div>
+
+  <div class="section">
+    <div class="section-title">Análisis de Salida (Retiro a los 65)</div>
+    <div class="grid-2">
+      <div class="card" id="exit-ppr-pesos"></div>
+      <div class="card" id="exit-gbm-pesos"></div>
+    </div>
+  </div>
+
+  <div class="chart-container"><canvas id="chart-tax-pesos"></canvas></div>
+
+  <div class="section">
+    <div class="section-title">Impacto Fiscal por Retiros Anticipados</div>
+    <div id="withdrawal-analysis-pesos"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Tabla Anual Detallada</div>
+    <div class="card" style="overflow-x:auto"><table class="comparison-table" id="table-pesos"></table></div>
+  </div>
+</div>
+
+<!-- ===== FX TAB ===== -->
+<div id="tab-fx" class="hidden">
+  <div class="section">
+    <div class="section-title">Resultado Final — Escenario con Tipo de Cambio</div>
+    <div class="grid-4" id="kpis-fx"></div>
+  </div>
+
+  <div class="highlight-box" id="fee-erosion-fx"></div>
+
+  <div class="chart-container"><canvas id="chart-balance-fx"></canvas></div>
+  <div class="chart-container"><canvas id="chart-fees-fx"></canvas></div>
+  <div class="chart-container"><canvas id="chart-tc"></canvas></div>
+
+  <div class="section">
+    <div class="section-title">Análisis de Salida (Retiro a los 65)</div>
+    <div class="grid-2">
+      <div class="card" id="exit-ppr-fx"></div>
+      <div class="card" id="exit-gbm-fx"></div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Tabla Anual Detallada (FX)</div>
+    <div class="card" style="overflow-x:auto"><table class="comparison-table" id="table-fx"></table></div>
+  </div>
+</div>
+
+<!-- VERDICT -->
+<div class="section" id="verdict-section"></div>
+<div class="footnotes" id="footnotes"></div>
+
+<script>
+const DATA = {"params": {"years": 33, "inflation": 0.055, "sp500_usd": 0.1, "tc_initial": 17.5, "tc_depreciation": 0.035, "tax_bolsa_initial": 0.1, "tax_bolsa_final": 0.12, "tax_change_year": 15, "extra_years": [2, 8, 9, 24, 29, 33], "withdrawals": {"4": 60000, "11": 80000, "21": 80000}, "ppr_fee_phase1": 0.015, "ppr_fee_phase2": 0.02, "ppr_fee_change_year": 15, "gbm_fee": 0.0025}, "pesos": {"ppr": [{"year": 1, "age": 33, "balance": 36000.0, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 10800.0, "cum_contributions": 36000, "withdrawal_tax": 0, "fee_rate": 0.015, "cum_fees": 482.14}, {"year": 2, "age": 34, "balance": 126320.0, "annual_contrib": 36000, "extra": 50000, "deductible": 86000, "tax_saved_year": 25800.0, "cum_tax_saved": 36600.0, "cum_contributions": 122000, "withdrawal_tax": 0, "fee_rate": 0.015, "cum_fees": 1022.14}, {"year": 3, "age": 35, "balance": 177478.4, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 47400.0, "cum_contributions": 158000, "withdrawal_tax": 0, "fee_rate": 0.015, "cum_fees": 2916.94}, {"year": 4, "age": 36, "balance": 174775.81, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 58200.0, "cum_contributions": 134000, "withdrawal_tax": 15056.35, "fee_rate": 0.015, "cum_fees": 5579.12}, {"year": 5, "age": 37, "balance": 231748.9, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 69000.0, "cum_contributions": 170000, "withdrawal_tax": 15056.35, "fee_rate": 0.015, "cum_fees": 8200.76}, {"year": 6, "age": 38, "balance": 319558.77, "annual_contrib": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 88200.0, "cum_contributions": 230000, "withdrawal_tax": 15056.35, "fee_rate": 0.015, "cum_fees": 11676.99}, {"year": 7, "age": 39, "balance": 417905.83, "annual_contrib": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 107400.0, "cum_contributions": 290000, "withdrawal_tax": 15056.35, "fee_rate": 0.015, "cum_fees": 16470.37}, {"year": 8, "age": 40, "balance": 578054.53, "annual_contrib": 60000, "extra": 50000, "deductible": 110000, "tax_saved_year": 35200.0, "cum_tax_saved": 142600.0, "cum_contributions": 400000, "withdrawal_tax": 15056.35, "fee_rate": 0.015, "cum_fees": 22738.96}, {"year": 9, "age": 41, "balance": 757421.07, "annual_contrib": 60000, "extra": 50000, "deductible": 110000, "tax_saved_year": 35200.0, "cum_tax_saved": 177800.0, "cum_contributions": 510000, "withdrawal_tax": 15056.35, "fee_rate": 0.015, "cum_fees": 31409.78}, {"year": 10, "age": 42, "balance": 908311.6, "annual_contrib": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 197000.0, "cum_contributions": 570000, "withdrawal_tax": 15056.35, "fee_rate": 0.015, "cum_fees": 42771.09}, {"year": 11, "age": 43, "balance": 997308.99, "annual_contrib": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 216200.0, "cum_contributions": 550000, "withdrawal_tax": 36330.29, "fee_rate": 0.015, "cum_fees": 56395.77}, {"year": 12, "age": 44, "balance": 1176986.07, "annual_contrib": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 235400.0, "cum_contributions": 610000, "withdrawal_tax": 36330.29, "fee_rate": 0.015, "cum_fees": 71355.4}, {"year": 13, "age": 45, "balance": 1378224.4, "annual_contrib": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 254600.0, "cum_contributions": 670000, "withdrawal_tax": 36330.29, "fee_rate": 0.015, "cum_fees": 89010.19}, {"year": 14, "age": 46, "balance": 1603611.32, "annual_contrib": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 273800.0, "cum_contributions": 730000, "withdrawal_tax": 36330.29, "fee_rate": 0.015, "cum_fees": 109683.56}, {"year": 15, "age": 47, "balance": 1856044.68, "annual_contrib": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 293000.0, "cum_contributions": 790000, "withdrawal_tax": 36330.29, "fee_rate": 0.015, "cum_fees": 133737.73}, {"year": 16, "age": 48, "balance": 2105489.82, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 303800.0, "cum_contributions": 826000, "withdrawal_tax": 36330.29, "fee_rate": 0.02, "cum_fees": 170858.62}, {"year": 17, "age": 49, "balance": 2383621.15, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 314600.0, "cum_contributions": 862000, "withdrawal_tax": 36330.29, "fee_rate": 0.02, "cum_fees": 212968.42}, {"year": 18, "age": 50, "balance": 2693737.58, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 325400.0, "cum_contributions": 898000, "withdrawal_tax": 36330.29, "fee_rate": 0.02, "cum_fees": 260640.84}, {"year": 19, "age": 51, "balance": 3039517.4, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 336200.0, "cum_contributions": 934000, "withdrawal_tax": 36330.29, "fee_rate": 0.02, "cum_fees": 314515.59}, {"year": 20, "age": 52, "balance": 3425061.9, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 347000.0, "cum_contributions": 970000, "withdrawal_tax": 36330.29, "fee_rate": 0.02, "cum_fees": 375305.94}, {"year": 21, "age": 53, "balance": 3774944.02, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 357800.0, "cum_contributions": 926000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 443807.18}, {"year": 22, "age": 54, "balance": 4245062.59, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 368600.0, "cum_contributions": 962000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 519306.06}, {"year": 23, "age": 55, "balance": 4769244.78, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 379400.0, "cum_contributions": 998000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 604207.31}, {"year": 24, "age": 56, "balance": 5403707.93, "annual_contrib": 36000, "extra": 50000, "deductible": 78000.0, "tax_saved_year": 23400.0, "cum_tax_saved": 402800.0, "cum_contributions": 1084000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 699592.21}, {"year": 25, "age": 57, "balance": 6061134.35, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 413600.0, "cum_contributions": 1120000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 807666.37}, {"year": 26, "age": 58, "balance": 6794164.8, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 424400.0, "cum_contributions": 1156000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 928889.05}, {"year": 27, "age": 59, "balance": 7611493.75, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 435200.0, "cum_contributions": 1192000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 1064772.35}, {"year": 28, "age": 60, "balance": 8522815.53, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 446000.0, "cum_contributions": 1228000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 1217002.22}, {"year": 29, "age": 61, "balance": 9588939.31, "annual_contrib": 36000, "extra": 50000, "deductible": 62400.0, "tax_saved_year": 18720.0, "cum_tax_saved": 464720.0, "cum_contributions": 1314000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 1387458.53}, {"year": 30, "age": 62, "balance": 10727667.33, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 475520.0, "cum_contributions": 1350000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 1579237.32}, {"year": 31, "age": 63, "balance": 11997349.08, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 486320.0, "cum_contributions": 1386000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 1793790.67}, {"year": 32, "age": 64, "balance": 13413044.22, "annual_contrib": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 497120.0, "cum_contributions": 1422000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 2033737.65}, {"year": 33, "age": 65, "balance": 15041544.31, "annual_contrib": 36000, "extra": 50000, "deductible": 62400.0, "tax_saved_year": 18720.0, "cum_tax_saved": 515840.0, "cum_contributions": 1508000, "withdrawal_tax": 54991.93, "fee_rate": 0.02, "cum_fees": 2301998.53}], "gbm": [{"year": 1, "age": 33, "balance": 36000.0, "annual_contrib": 36000, "extra": 0, "cost_basis": 36000, "cum_contributions": 36000, "withdrawal_tax": 0, "cum_fees": 0}, {"year": 2, "age": 34, "balance": 126770.0, "annual_contrib": 36000, "extra": 50000, "cost_basis": 122000, "cum_contributions": 122000, "withdrawal_tax": 0, "cum_fees": 90.0}, {"year": 3, "age": 35, "balance": 179567.02, "annual_contrib": 36000, "extra": 0, "cost_basis": 158000, "cum_contributions": 158000, "withdrawal_tax": 0, "cum_fees": 406.92}, {"year": 4, "age": 36, "balance": 179359.66, "annual_contrib": 36000, "extra": 0, "cost_basis": 145370.25, "cum_contributions": 194000, "withdrawal_tax": 587.39, "cum_fees": 855.84}, {"year": 5, "age": 37, "balance": 239124.81, "annual_contrib": 36000, "extra": 0, "cost_basis": 181370.25, "cum_contributions": 230000, "withdrawal_tax": 587.39, "cum_fees": 1304.24}, {"year": 6, "age": 38, "balance": 330808.85, "annual_contrib": 60000, "extra": 0, "cost_basis": 241370.25, "cum_contributions": 290000, "withdrawal_tax": 587.39, "cum_fees": 1902.05}, {"year": 7, "age": 39, "balance": 434641.02, "annual_contrib": 60000, "extra": 0, "cost_basis": 301370.25, "cum_contributions": 350000, "withdrawal_tax": 587.39, "cum_fees": 2729.08}, {"year": 8, "age": 40, "balance": 602230.95, "annual_contrib": 60000, "extra": 50000, "cost_basis": 411370.25, "cum_contributions": 460000, "withdrawal_tax": 587.39, "cum_fees": 3815.68}, {"year": 9, "age": 41, "balance": 792026.56, "annual_contrib": 60000, "extra": 50000, "cost_basis": 521370.25, "cum_contributions": 570000, "withdrawal_tax": 587.39, "cum_fees": 5321.26}, {"year": 10, "age": 42, "balance": 956970.08, "annual_contrib": 60000, "extra": 0, "cost_basis": 581370.25, "cum_contributions": 630000, "withdrawal_tax": 587.39, "cum_fees": 7301.32}, {"year": 11, "age": 43, "balance": 1063768.61, "annual_contrib": 60000, "extra": 0, "cost_basis": 596510.11, "cum_contributions": 690000, "withdrawal_tax": 2565.27, "cum_fees": 9693.75}, {"year": 12, "age": 44, "balance": 1264717.95, "annual_contrib": 60000, "extra": 0, "cost_basis": 656510.11, "cum_contributions": 750000, "withdrawal_tax": 2565.27, "cum_fees": 12353.17}, {"year": 13, "age": 45, "balance": 1492293.08, "annual_contrib": 60000, "extra": 0, "cost_basis": 716510.11, "cum_contributions": 810000, "withdrawal_tax": 2565.27, "cum_fees": 15514.96}, {"year": 14, "age": 46, "balance": 1750021.91, "annual_contrib": 60000, "extra": 0, "cost_basis": 776510.11, "cum_contributions": 870000, "withdrawal_tax": 2565.27, "cum_fees": 19245.7}, {"year": 15, "age": 47, "balance": 2041899.82, "annual_contrib": 60000, "extra": 0, "cost_basis": 836510.11, "cum_contributions": 930000, "withdrawal_tax": 2565.27, "cum_fees": 23620.75}, {"year": 16, "age": 48, "balance": 2348451.54, "annual_contrib": 36000, "extra": 0, "cost_basis": 872510.11, "cum_contributions": 966000, "withdrawal_tax": 2565.27, "cum_fees": 28725.5}, {"year": 17, "age": 49, "balance": 2695621.37, "annual_contrib": 36000, "extra": 0, "cost_basis": 908510.11, "cum_contributions": 1002000, "withdrawal_tax": 2565.27, "cum_fees": 34596.63}, {"year": 18, "age": 50, "balance": 3088791.2, "annual_contrib": 36000, "extra": 0, "cost_basis": 944510.11, "cum_contributions": 1038000, "withdrawal_tax": 2565.27, "cum_fees": 41335.68}, {"year": 19, "age": 51, "balance": 3534056.04, "annual_contrib": 36000, "extra": 0, "cost_basis": 980510.11, "cum_contributions": 1074000, "withdrawal_tax": 2565.27, "cum_fees": 49057.66}, {"year": 20, "age": 52, "balance": 4038318.46, "annual_contrib": 36000, "extra": 0, "cost_basis": 1016510.11, "cum_contributions": 1110000, "withdrawal_tax": 2565.27, "cum_fees": 57892.8}, {"year": 21, "age": 53, "balance": 4529395.66, "annual_contrib": 36000, "extra": 0, "cost_basis": 1034242.9, "cum_contributions": 1146000, "withdrawal_tax": 8319.31, "cum_fees": 67988.6}, {"year": 22, "age": 54, "balance": 5165540.58, "annual_contrib": 36000, "extra": 0, "cost_basis": 1070242.9, "cum_contributions": 1182000, "withdrawal_tax": 8319.31, "cum_fees": 79312.09}, {"year": 23, "age": 55, "balance": 5885974.71, "annual_contrib": 36000, "extra": 0, "cost_basis": 1106242.9, "cum_contributions": 1218000, "withdrawal_tax": 8319.31, "cum_fees": 92225.94}, {"year": 24, "age": 56, "balance": 6751866.36, "annual_contrib": 36000, "extra": 50000, "cost_basis": 1192242.9, "cum_contributions": 1304000, "withdrawal_tax": 8319.31, "cum_fees": 106940.87}, {"year": 25, "age": 57, "balance": 7682488.65, "annual_contrib": 36000, "extra": 0, "cost_basis": 1228242.9, "cum_contributions": 1340000, "withdrawal_tax": 8319.31, "cum_fees": 123820.54}, {"year": 26, "age": 58, "balance": 8736418.4, "annual_contrib": 36000, "extra": 0, "cost_basis": 1264242.9, "cum_contributions": 1376000, "withdrawal_tax": 8319.31, "cum_fees": 143026.76}, {"year": 27, "age": 59, "balance": 9929993.84, "annual_contrib": 36000, "extra": 0, "cost_basis": 1300242.9, "cum_contributions": 1412000, "withdrawal_tax": 8319.31, "cum_fees": 164867.81}, {"year": 28, "age": 60, "balance": 11281718.02, "annual_contrib": 36000, "extra": 0, "cost_basis": 1336242.9, "cum_contributions": 1448000, "withdrawal_tax": 8319.31, "cum_fees": 189692.79}, {"year": 29, "age": 61, "balance": 12862545.66, "annual_contrib": 36000, "extra": 50000, "cost_basis": 1422242.9, "cum_contributions": 1534000, "withdrawal_tax": 8319.31, "cum_fees": 217897.09}, {"year": 30, "age": 62, "balance": 14602832.96, "annual_contrib": 36000, "extra": 0, "cost_basis": 1458242.9, "cum_contributions": 1570000, "withdrawal_tax": 8319.31, "cum_fees": 250053.45}, {"year": 31, "age": 63, "balance": 16573708.32, "annual_contrib": 36000, "extra": 0, "cost_basis": 1494242.9, "cum_contributions": 1606000, "withdrawal_tax": 8319.31, "cum_fees": 286560.53}, {"year": 32, "age": 64, "balance": 18805724.68, "annual_contrib": 36000, "extra": 0, "cost_basis": 1530242.9, "cum_contributions": 1642000, "withdrawal_tax": 8319.31, "cum_fees": 327994.81}, {"year": 33, "age": 65, "balance": 21383483.2, "annual_contrib": 36000, "extra": 50000, "cost_basis": 1616242.9, "cum_contributions": 1728000, "withdrawal_tax": 8319.31, "cum_fees": 375009.12}], "exit": {"ppr": {"final_balance": 15041544.31, "lump_sum_gross": 3008308.86, "lump_sum_tax": 0, "lump_sum_net": 3008308.86, "monthly_pension_gross": 50138.48, "annual_pension_tax": 0, "monthly_pension_net": 50138.48, "exempt_annual": 8971670.66, "cum_tax_saved_entry": 515840.0, "cum_withdrawal_tax": 54991.93, "total_contributions": 1508000, "cum_fees": 2301998.53}, "gbm": {"final_balance": 21383483.2, "lump_sum_gross": 4276696.64, "lump_sum_tax": 419364.58, "lump_sum_net": 3857332.06, "monthly_pension_gross": 71278.28, "annual_tax": 83872.92, "monthly_pension_net": 64288.87, "real_gain_pct": 81.72, "final_tax_rate": 0.12, "cum_withdrawal_tax": 8319.31, "total_contributions": 1728000, "cost_basis": 1616242.9, "adjusted_cost_basis": 3909959.09, "cum_fees": 375009.12}}}, "fx": {"ppr": [{"year": 1, "age": 33, "balance_usd": 2057.14, "balance_mxn": 37260.0, "tc": 18.11, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 10800.0, "fee_rate": 0.015, "cum_fees": 0.0}, {"year": 2, "age": 34, "balance_usd": 6980.1, "balance_mxn": 130852.05, "tc": 18.75, "annual_contrib_mxn": 36000, "extra": 50000, "deductible": 86000, "tax_saved_year": 25800.0, "cum_tax_saved": 36600.0, "fee_rate": 0.015, "cum_fees": 578.46}, {"year": 3, "age": 35, "balance_usd": 9493.78, "balance_mxn": 184203.58, "tc": 19.4, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 47400.0, "fee_rate": 0.015, "cum_fees": 2609.94}, {"year": 4, "age": 36, "balance_usd": 9168.37, "balance_mxn": 184116.01, "tc": 20.08, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 58200.0, "fee_rate": 0.015, "cum_fees": 5469.7}, {"year": 5, "age": 37, "balance_usd": 11740.36, "balance_mxn": 244017.68, "tc": 20.78, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 69000.0, "fee_rate": 0.015, "cum_fees": 8328.1}, {"year": 6, "age": 38, "balance_usd": 15625.06, "balance_mxn": 336125.76, "tc": 21.51, "annual_contrib_mxn": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 88200.0, "fee_rate": 0.015, "cum_fees": 12116.48}, {"year": 7, "age": 39, "balance_usd": 19742.33, "balance_mxn": 439560.82, "tc": 22.26, "annual_contrib_mxn": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 107400.0, "fee_rate": 0.015, "cum_fees": 17334.83}, {"year": 8, "age": 40, "balance_usd": 26360.95, "balance_mxn": 607465.81, "tc": 23.04, "annual_contrib_mxn": 60000, "extra": 50000, "deductible": 110000, "tax_saved_year": 35200.0, "cum_tax_saved": 142600.0, "fee_rate": 0.015, "cum_fees": 24159.01}, {"year": 9, "age": 41, "balance_usd": 33375.07, "balance_mxn": 796018.92, "tc": 23.85, "annual_contrib_mxn": 60000, "extra": 50000, "deductible": 110000, "tax_saved_year": 35200.0, "cum_tax_saved": 177800.0, "fee_rate": 0.015, "cum_fees": 33589.92}, {"year": 10, "age": 42, "balance_usd": 38727.6, "balance_mxn": 956009.35, "tc": 24.69, "annual_contrib_mxn": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 197000.0, "fee_rate": 0.015, "cum_fees": 45948.11}, {"year": 11, "age": 43, "balance_usd": 41318.85, "balance_mxn": 1055674.6, "tc": 25.55, "annual_contrib_mxn": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 216200.0, "fee_rate": 0.015, "cum_fees": 60790.16}, {"year": 12, "age": 44, "balance_usd": 47179.33, "balance_mxn": 1247596.18, "tc": 26.44, "annual_contrib_mxn": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 235400.0, "fee_rate": 0.015, "cum_fees": 77179.5}, {"year": 13, "age": 45, "balance_usd": 53458.55, "balance_mxn": 1463119.32, "tc": 27.37, "annual_contrib_mxn": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 254600.0, "fee_rate": 0.015, "cum_fees": 96548.43}, {"year": 14, "age": 46, "balance_usd": 60194.77, "balance_mxn": 1705146.42, "tc": 28.33, "annual_contrib_mxn": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 273800.0, "fee_rate": 0.015, "cum_fees": 119263.36}, {"year": 15, "age": 47, "balance_usd": 67429.43, "balance_mxn": 1976936.8, "tc": 29.32, "annual_contrib_mxn": 60000, "extra": 0, "deductible": 60000, "tax_saved_year": 19200.0, "cum_tax_saved": 293000.0, "fee_rate": 0.015, "cum_fees": 145735.76}, {"year": 16, "age": 48, "balance_usd": 74051.67, "balance_mxn": 2247079.95, "tc": 30.34, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 303800.0, "fee_rate": 0.02, "cum_fees": 186658.35}, {"year": 17, "age": 49, "balance_usd": 81162.17, "balance_mxn": 2549045.97, "tc": 31.41, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 314600.0, "fee_rate": 0.02, "cum_fees": 233172.91}, {"year": 18, "age": 50, "balance_usd": 88801.4, "balance_mxn": 2886583.59, "tc": 32.51, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 325400.0, "fee_rate": 0.02, "cum_fees": 285938.16}, {"year": 19, "age": 51, "balance_usd": 97012.99, "balance_mxn": 3263883.14, "tc": 33.64, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 336200.0, "fee_rate": 0.02, "cum_fees": 345690.44}, {"year": 20, "age": 52, "balance_usd": 105844.07, "balance_mxn": 3685628.57, "tc": 34.82, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 347000.0, "fee_rate": 0.02, "cum_fees": 413252.82}, {"year": 21, "age": 53, "balance_usd": 113125.69, "balance_mxn": 4077055.61, "tc": 36.04, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 357800.0, "fee_rate": 0.02, "cum_fees": 489545.33}, {"year": 22, "age": 54, "balance_usd": 123174.63, "balance_mxn": 4594592.77, "tc": 37.3, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 368600.0, "fee_rate": 0.02, "cum_fees": 573940.38}, {"year": 23, "age": 55, "balance_usd": 133993.71, "balance_mxn": 5173095.79, "tc": 38.61, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 379400.0, "fee_rate": 0.02, "cum_fees": 669048.45}, {"year": 24, "age": 56, "balance_usd": 146940.79, "balance_mxn": 5871496.48, "tc": 39.96, "annual_contrib_mxn": 36000, "extra": 50000, "deductible": 78000.0, "tax_saved_year": 23400.0, "cum_tax_saved": 402800.0, "fee_rate": 0.02, "cum_fees": 776131.54}, {"year": 25, "age": 57, "balance_usd": 159596.99, "balance_mxn": 6600418.76, "tc": 41.36, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 413600.0, "fee_rate": 0.02, "cum_fees": 897671.51}, {"year": 26, "age": 58, "balance_usd": 173235.22, "balance_mxn": 7415208.09, "tc": 42.8, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 424400.0, "fee_rate": 0.02, "cum_fees": 1034300.18}, {"year": 27, "age": 59, "balance_usd": 187935.08, "balance_mxn": 8325979.61, "tc": 44.3, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 435200.0, "fee_rate": 0.02, "cum_fees": 1187794.99}, {"year": 28, "age": 60, "balance_usd": 203782.48, "balance_mxn": 9344040.01, "tc": 45.85, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 446000.0, "fee_rate": 0.02, "cum_fees": 1360142.77}, {"year": 29, "age": 61, "balance_usd": 221960.64, "balance_mxn": 10533777.92, "tc": 47.46, "annual_contrib_mxn": 36000, "extra": 50000, "deductible": 62400.0, "tax_saved_year": 18720.0, "cum_tax_saved": 464720.0, "fee_rate": 0.02, "cum_fees": 1553564.39}, {"year": 30, "age": 62, "balance_usd": 240476.06, "balance_mxn": 11811916.96, "tc": 49.12, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 475520.0, "fee_rate": 0.02, "cum_fees": 1771613.6}, {"year": 31, "age": 63, "balance_usd": 260447.06, "balance_mxn": 13240620.77, "tc": 50.84, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 486320.0, "fee_rate": 0.02, "cum_fees": 2016120.28}, {"year": 32, "age": 64, "balance_usd": 281990.95, "balance_mxn": 14837625.9, "tc": 52.62, "annual_contrib_mxn": 36000, "extra": 0, "deductible": 36000, "tax_saved_year": 10800.0, "cum_tax_saved": 497120.0, "fee_rate": 0.02, "cum_fees": 2290201.13}, {"year": 33, "age": 65, "balance_usd": 306184.67, "balance_mxn": 16674508.23, "tc": 54.46, "annual_contrib_mxn": 36000, "extra": 50000, "deductible": 62400.0, "tax_saved_year": 18720.0, "cum_tax_saved": 515840.0, "fee_rate": 0.02, "cum_fees": 2597339.98}], "gbm": [{"year": 1, "age": 33, "balance_usd": 2057.14, "balance_mxn": 37260.0, "tc": 18.11, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 36000, "cum_fees": 0.0}, {"year": 2, "age": 34, "balance_usd": 7005.82, "balance_mxn": 131334.1, "tc": 18.75, "annual_contrib_mxn": 36000, "extra": 50000, "cost_basis_mxn": 122000, "cum_fees": 96.41}, {"year": 3, "age": 35, "balance_usd": 9609.25, "balance_mxn": 186444.05, "tc": 19.4, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 158000, "cum_fees": 436.24}, {"year": 4, "age": 36, "balance_usd": 9413.77, "balance_mxn": 189044.12, "tc": 20.08, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 147261.29, "cum_fees": 918.66}, {"year": 5, "age": 37, "balance_usd": 12124.3, "balance_mxn": 251997.58, "tc": 20.78, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 183261.29, "cum_fees": 1407.81}, {"year": 6, "age": 38, "balance_usd": 16193.18, "balance_mxn": 348347.2, "tc": 21.51, "annual_contrib_mxn": 60000, "extra": 0, "cost_basis_mxn": 243261.29, "cum_fees": 2059.86}, {"year": 7, "age": 39, "balance_usd": 20561.16, "balance_mxn": 457791.94, "tc": 22.26, "annual_contrib_mxn": 60000, "extra": 0, "cost_basis_mxn": 303261.29, "cum_fees": 2961.2}, {"year": 8, "age": 40, "balance_usd": 27506.39, "balance_mxn": 633861.59, "tc": 23.04, "annual_contrib_mxn": 60000, "extra": 50000, "cost_basis_mxn": 413261.29, "cum_fees": 4145.74}, {"year": 9, "age": 41, "balance_usd": 34961.71, "balance_mxn": 833861.3, "tc": 23.85, "annual_contrib_mxn": 60000, "extra": 50000, "cost_basis_mxn": 523261.29, "cum_fees": 5785.86}, {"year": 10, "age": 42, "balance_usd": 40886.12, "balance_mxn": 1009293.48, "tc": 24.69, "annual_contrib_mxn": 60000, "extra": 0, "cost_basis_mxn": 583261.29, "cum_fees": 7943.47}, {"year": 11, "age": 43, "balance_usd": 44171.92, "balance_mxn": 1128569.08, "tc": 25.55, "annual_contrib_mxn": 60000, "extra": 0, "cost_basis_mxn": 600681.27, "cum_fees": 10555.02}, {"year": 12, "age": 44, "balance_usd": 50827.06, "balance_mxn": 1344055.72, "tc": 26.44, "annual_contrib_mxn": 60000, "extra": 0, "cost_basis_mxn": 660681.27, "cum_fees": 13475.19}, {"year": 13, "age": 45, "balance_usd": 58051.67, "balance_mxn": 1588829.69, "tc": 27.37, "annual_contrib_mxn": 60000, "extra": 0, "cost_basis_mxn": 720681.27, "cum_fees": 16952.94}, {"year": 14, "age": 46, "balance_usd": 65903.96, "balance_mxn": 1866871.51, "tc": 28.33, "annual_contrib_mxn": 60000, "extra": 0, "cost_basis_mxn": 780681.27, "cum_fees": 21064.03}, {"year": 15, "age": 47, "balance_usd": 74447.7, "balance_mxn": 2182702.68, "tc": 29.32, "annual_contrib_mxn": 60000, "extra": 0, "cost_basis_mxn": 840681.27, "cum_fees": 25894.57}, {"year": 16, "age": 48, "balance_usd": 82934.24, "balance_mxn": 2516619.26, "tc": 30.34, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 876681.27, "cum_fees": 31542.31}, {"year": 17, "age": 49, "balance_usd": 92206.7, "balance_mxn": 2895919.28, "tc": 31.41, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 912681.27, "cum_fees": 38054.06}, {"year": 18, "age": 50, "balance_usd": 102343.1, "balance_mxn": 3326770.91, "tc": 32.51, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 948681.27, "cum_fees": 45547.25}, {"year": 19, "age": 51, "balance_usd": 113429.03, "balance_mxn": 3816180.66, "tc": 33.64, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 984681.27, "cum_fees": 54155.27}, {"year": 20, "age": 52, "balance_usd": 125558.4, "balance_mxn": 4372107.31, "tc": 34.82, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 1020681.27, "cum_fees": 64029.64}, {"year": 21, "age": 53, "balance_usd": 136614.44, "balance_mxn": 4923591.34, "tc": 36.04, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 1039786.5, "cum_fees": 75342.47}, {"year": 22, "age": 54, "balance_usd": 150933.24, "balance_mxn": 5630028.95, "tc": 37.3, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 1075786.5, "cum_fees": 88082.26}, {"year": 23, "age": 55, "balance_usd": 166614.34, "balance_mxn": 6432480.26, "tc": 38.61, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 1111786.5, "cum_fees": 102649.96}, {"year": 24, "age": 56, "balance_usd": 185086.81, "balance_mxn": 7395744.74, "tc": 39.96, "annual_contrib_mxn": 36000, "extra": 50000, "cost_basis_mxn": 1197786.5, "cum_fees": 119294.0}, {"year": 25, "age": 57, "balance_usd": 204033.71, "balance_mxn": 8438178.89, "tc": 41.36, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 1233786.5, "cum_fees": 138430.49}, {"year": 26, "age": 58, "balance_usd": 224797.47, "balance_mxn": 9622292.88, "tc": 42.8, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 1269786.5, "cum_fees": 160264.28}, {"year": 27, "age": 59, "balance_usd": 247556.27, "balance_mxn": 10967342.76, "tc": 44.3, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 1305786.5, "cum_fees": 185161.96}, {"year": 28, "age": 60, "balance_usd": 272505.6, "balance_mxn": 12495201.74, "tc": 45.85, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 1341786.5, "cum_fees": 213539.96}, {"year": 29, "age": 61, "balance_usd": 300950.45, "balance_mxn": 14282465.84, "tc": 47.46, "annual_contrib_mxn": 36000, "extra": 50000, "cost_basis_mxn": 1427786.5, "cum_fees": 245871.3}, {"year": 30, "age": 62, "balance_usd": 331051.69, "balance_mxn": 16260891.48, "tc": 49.12, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 1463786.5, "cum_fees": 282827.18}, {"year": 31, "age": 63, "balance_usd": 364062.15, "balance_mxn": 18508209.9, "tc": 50.84, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 1499786.5, "cum_fees": 324902.23}, {"year": 32, "age": 64, "balance_usd": 400266.34, "balance_mxn": 21060966.97, "tc": 52.62, "annual_contrib_mxn": 36000, "extra": 0, "cost_basis_mxn": 1535786.5, "cum_fees": 372792.23}, {"year": 33, "age": 65, "balance_usd": 440926.74, "balance_mxn": 24012425.65, "tc": 54.46, "annual_contrib_mxn": 36000, "extra": 50000, "cost_basis_mxn": 1621786.5, "cum_fees": 427287.48}], "exit": {"ppr": {"final_balance_usd": 306184.67, "final_balance_mxn": 16674508.23, "tc_final": 54.46, "lump_sum_gross": 3334901.65, "lump_sum_tax": 0.0, "lump_sum_net": 3334901.65, "monthly_pension_gross": 55581.69, "annual_pension_tax": 0.0, "monthly_pension_net": 55581.69, "exempt_annual": 8971670.66, "cum_tax_saved_entry": 515840.0, "cum_withdrawal_tax": 54991.93, "cum_fees": 2597339.98}, "gbm": {"final_balance_usd": 440926.74, "final_balance_mxn": 24012425.65, "tc_final": 54.46, "lump_sum_gross": 4802485.13, "lump_sum_tax": 482137.34, "lump_sum_net": 4320347.79, "monthly_pension_gross": 80041.42, "annual_tax": 96427.47, "monthly_pension_net": 72005.8, "real_gain_pct": 83.66, "cum_withdrawal_tax": 9124.83, "cum_fees": 427287.48}}}, "income": [{"year": 1, "income": 1000000}, {"year": 2, "income": 1000000}, {"year": 3, "income": 1000000}, {"year": 4, "income": 1000000}, {"year": 5, "income": 1000000}, {"year": 6, "income": 1300000.0}, {"year": 7, "income": 1300000.0}, {"year": 8, "income": 1300000.0}, {"year": 9, "income": 1300000.0}, {"year": 10, "income": 1300000.0}, {"year": 11, "income": 1300000.0}, {"year": 12, "income": 1300000.0}, {"year": 13, "income": 1300000.0}, {"year": 14, "income": 1300000.0}, {"year": 15, "income": 1300000.0}, {"year": 16, "income": 780000.0}, {"year": 17, "income": 780000.0}, {"year": 18, "income": 780000.0}, {"year": 19, "income": 780000.0}, {"year": 20, "income": 780000.0}, {"year": 21, "income": 780000.0}, {"year": 22, "income": 780000.0}, {"year": 23, "income": 780000.0}, {"year": 24, "income": 780000.0}, {"year": 25, "income": 780000.0}, {"year": 26, "income": 624000.0}, {"year": 27, "income": 624000.0}, {"year": 28, "income": 624000.0}, {"year": 29, "income": 624000.0}, {"year": 30, "income": 624000.0}, {"year": 31, "income": 624000.0}, {"year": 32, "income": 624000.0}, {"year": 33, "income": 624000.0}], "contributions": [{"year": 1, "monthly": 3000, "extra": 0}, {"year": 2, "monthly": 3000, "extra": 50000}, {"year": 3, "monthly": 3000, "extra": 0}, {"year": 4, "monthly": 3000, "extra": 0}, {"year": 5, "monthly": 3000, "extra": 0}, {"year": 6, "monthly": 5000, "extra": 0}, {"year": 7, "monthly": 5000, "extra": 0}, {"year": 8, "monthly": 5000, "extra": 50000}, {"year": 9, "monthly": 5000, "extra": 50000}, {"year": 10, "monthly": 5000, "extra": 0}, {"year": 11, "monthly": 5000, "extra": 0}, {"year": 12, "monthly": 5000, "extra": 0}, {"year": 13, "monthly": 5000, "extra": 0}, {"year": 14, "monthly": 5000, "extra": 0}, {"year": 15, "monthly": 5000, "extra": 0}, {"year": 16, "monthly": 3000, "extra": 0}, {"year": 17, "monthly": 3000, "extra": 0}, {"year": 18, "monthly": 3000, "extra": 0}, {"year": 19, "monthly": 3000, "extra": 0}, {"year": 20, "monthly": 3000, "extra": 0}, {"year": 21, "monthly": 3000, "extra": 0}, {"year": 22, "monthly": 3000, "extra": 0}, {"year": 23, "monthly": 3000, "extra": 0}, {"year": 24, "monthly": 3000, "extra": 50000}, {"year": 25, "monthly": 3000, "extra": 0}, {"year": 26, "monthly": 3000, "extra": 0}, {"year": 27, "monthly": 3000, "extra": 0}, {"year": 28, "monthly": 3000, "extra": 0}, {"year": 29, "monthly": 3000, "extra": 50000}, {"year": 30, "monthly": 3000, "extra": 0}, {"year": 31, "monthly": 3000, "extra": 0}, {"year": 32, "monthly": 3000, "extra": 0}, {"year": 33, "monthly": 3000, "extra": 50000}]};
+
+const fmt = (n) => {
+  if (Math.abs(n) >= 1e6) return '$' + (n/1e6).toFixed(2) + 'M';
+  if (Math.abs(n) >= 1e3) return '$' + (n/1e3).toFixed(1) + 'k';
+  return '$' + n.toFixed(0);
+};
+const fmtFull = (n) => '$' + n.toLocaleString('es-MX', {minimumFractionDigits:0, maximumFractionDigits:0});
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-pesos').classList.toggle('hidden', tab !== 'pesos');
+  document.getElementById('tab-fx').classList.toggle('hidden', tab !== 'fx');
+}
+
+const chartDefaults = {
+  responsive: true,
+  plugins: {
+    legend: { labels: { color:'#8892a4', font:{family:'DM Sans',size:12} } },
+    tooltip: { backgroundColor:'#1c2230', titleColor:'#e2e6ed', bodyColor:'#e2e6ed', borderColor:'#2a3142', borderWidth:1,
+      callbacks: { label: ctx => ctx.dataset.label + ': ' + fmtFull(ctx.parsed.y) } }
+  },
+  scales: {
+    x: { ticks:{color:'#8892a4',font:{family:'DM Mono',size:11}}, grid:{color:'#1c2230'} },
+    y: { ticks:{color:'#8892a4',font:{family:'DM Mono',size:11}, callback:v=>fmt(v)}, grid:{color:'#1c2230'} }
+  }
+};
+
+function renderParams() {
+  const p = DATA.params;
+  document.getElementById('params-grid').innerHTML = [
+    {l:'Horizonte',v:p.years+' años',s:'Edad 32 → 65'},
+    {l:'Inflación',v:(p.inflation*100).toFixed(1)+'%',s:'Promedio anual'},
+    {l:'S&P 500 (USD)',v:(p.sp500_usd*100)+'%',s:'Nominal anual'},
+    {l:'TC Inicial',v:'$'+p.tc_initial.toFixed(1),s:'Deprec. '+(p.tc_depreciation*100).toFixed(1)+'% anual'},
+  ].map(i=>`<div class="card"><div class="card-label">${i.l}</div><div class="card-value accent-color">${i.v}</div><div class="card-sub">${i.s}</div></div>`).join('');
+
+  document.getElementById('fee-params-grid').innerHTML = [
+    {l:'Comisión PPR (Años 1-15)',v:(p.ppr_fee_phase1*100).toFixed(1)+'%',s:'Anual sobre saldo'},
+    {l:'Comisión PPR (Años 16-33)',v:(p.ppr_fee_phase2*100).toFixed(1)+'%',s:'Anual sobre saldo'},
+    {l:'Comisión GBM',v:(p.gbm_fee*100).toFixed(2)+'%',s:'Anualizada estimada'},
+  ].map(i=>`<div class="card" style="border-color:rgba(239,68,68,0.3)"><div class="card-label">${i.l}</div><div class="card-value danger-color">${i.v}</div><div class="card-sub">${i.s}</div></div>`).join('');
+}
+
+function renderEvents() {
+  const extras = DATA.params.extra_years;
+  let events = [];
+  extras.forEach(y => events.push({year:y, type:'extra', desc:'Aportación extraordinaria de $50,000 (bono/aguinaldo)'}));
+  events.push({year:4,type:'withdrawal',desc:'Retiro anticipado $60,000 — percance personal'});
+  events.push({year:11,type:'withdrawal',desc:'Retiro anticipado $80,000 — embarazo (cuarto del bebé)'});
+  events.push({year:21,type:'withdrawal',desc:'Retiro anticipado $80,000 — apendicitis'});
+  events.push({year:DATA.params.tax_change_year,type:'tax',desc:'Cambio de tasa en bolsa: 10% → 12% (Art. 129 hipotético)'});
+  events.push({year:DATA.params.ppr_fee_change_year,type:'fee',desc:'Comisión PPR sube de 1.5% a 2.0% anual'});
+  events.sort((a,b)=>a.year-b.year);
+  document.getElementById('events-timeline').innerHTML = events.map(e=>`
+    <div class="event-item ${e.type==='withdrawal'?'withdrawal':''}">
+      <div class="event-year" style="color:${e.type==='withdrawal'?'var(--danger)':e.type==='fee'?'var(--danger)':e.type==='tax'?'var(--accent)':'var(--ppr)'}">Año ${e.year}</div>
+      <div class="event-desc">${e.desc}</div>
+    </div>
+  `).join('');
+}
+
+function renderKPIs() {
+  const pe = DATA.pesos.exit;
+  document.getElementById('kpis-pesos').innerHTML = `
+    <div class="card"><div class="card-label">Saldo Final PPR</div><div class="card-value ppr-color">${fmt(pe.ppr.final_balance)}</div><div class="card-sub">Neto de comisiones, antes de ISR de salida</div></div>
+    <div class="card"><div class="card-label">Saldo Final GBM</div><div class="card-value gbm-color">${fmt(pe.gbm.final_balance)}</div><div class="card-sub">Neto de comisiones, antes de ISR de salida</div></div>
+    <div class="card"><div class="card-label">Comisiones Acumuladas PPR</div><div class="card-value danger-color">${fmt(pe.ppr.cum_fees)}</div><div class="card-sub">1.5% → 2.0% anual sobre saldo</div></div>
+    <div class="card"><div class="card-label">Pensión Mensual Neta</div><div class="card-value">
+      <span class="ppr-color">${fmt(pe.ppr.monthly_pension_net)}</span>
+      <span style="color:var(--text-dim);font-size:0.9rem"> vs </span>
+      <span class="gbm-color">${fmt(pe.gbm.monthly_pension_net)}</span>
+    </div><div class="card-sub">PPR vs GBM (retiro gradual a 20 años)</div></div>`;
+
+  const fe = DATA.fx.exit;
+  document.getElementById('kpis-fx').innerHTML = `
+    <div class="card"><div class="card-label">Saldo Final PPR</div><div class="card-value ppr-color">${fmt(fe.ppr.final_balance_mxn)}</div><div class="card-sub">USD ${fmtFull(fe.ppr.final_balance_usd)} @ TC ${fe.ppr.tc_final}</div></div>
+    <div class="card"><div class="card-label">Saldo Final GBM</div><div class="card-value gbm-color">${fmt(fe.gbm.final_balance_mxn)}</div><div class="card-sub">USD ${fmtFull(fe.gbm.final_balance_usd)} @ TC ${fe.gbm.tc_final}</div></div>
+    <div class="card"><div class="card-label">Comisiones Acumuladas PPR</div><div class="card-value danger-color">${fmt(fe.ppr.cum_fees)}</div><div class="card-sub">Equivalente en MXN</div></div>
+    <div class="card"><div class="card-label">Pensión Mensual Neta</div><div class="card-value">
+      <span class="ppr-color">${fmt(fe.ppr.monthly_pension_net)}</span>
+      <span style="color:var(--text-dim);font-size:0.9rem"> vs </span>
+      <span class="gbm-color">${fmt(fe.gbm.monthly_pension_net)}</span>
+    </div><div class="card-sub">PPR vs GBM</div></div>`;
+}
+
+function renderFeeErosion() {
+  const pe = DATA.pesos.exit;
+  const feeDiff = pe.ppr.cum_fees - pe.gbm.cum_fees;
+  const balanceDiff = pe.gbm.final_balance - pe.ppr.final_balance;
+  const taxSaved = pe.ppr.cum_tax_saved_entry;
+  const netEffect = taxSaved - feeDiff;
+
+  document.getElementById('fee-erosion-pesos').innerHTML = `
+    <h3>El Costo Oculto: Comisiones de Administración</h3>
+    <div class="grid-3" style="margin-top:16px;gap:12px">
+      <div><div class="card-label">Comisiones PPR (33 años)</div><div class="card-value danger-color">${fmtFull(pe.ppr.cum_fees)}</div></div>
+      <div><div class="card-label">Comisiones GBM (33 años)</div><div class="card-value" style="color:var(--text-dim)">${fmtFull(pe.gbm.cum_fees)}</div></div>
+      <div><div class="card-label">Diferencia en comisiones</div><div class="card-value danger-color">${fmtFull(feeDiff)}</div></div>
+    </div>
+    <div style="margin-top:16px;padding-top:16px;border-top:1px solid rgba(239,68,68,0.2)">
+      <div class="grid-2" style="gap:12px">
+        <div><div class="card-label">Brecha de saldo final (GBM − PPR)</div><div class="card-value danger-color">${fmtFull(balanceDiff)}</div><div class="card-sub">El PPR acumula ${fmtFull(balanceDiff)} menos por efecto compuesto de las comisiones</div></div>
+        <div><div class="card-label">Ahorro fiscal PPR vs. Sobrecosto en comisiones</div><div class="card-value ${netEffect > 0 ? 'ppr-color' : 'danger-color'}">${netEffect > 0 ? '+' : ''}${fmtFull(netEffect)}</div><div class="card-sub">${netEffect > 0 ? 'El beneficio fiscal aún supera las comisiones extra' : 'Las comisiones del PPR destruyen más valor que el beneficio fiscal generado'}</div></div>
+      </div>
+    </div>`;
+
+  const fe = DATA.fx.exit;
+  const feeDiffFx = fe.ppr.cum_fees - fe.gbm.cum_fees;
+  const balanceDiffFx = fe.gbm.final_balance_mxn - fe.ppr.final_balance_mxn;
+  const netEffectFx = fe.ppr.cum_tax_saved_entry - feeDiffFx;
+
+  document.getElementById('fee-erosion-fx').innerHTML = `
+    <h3>El Costo Oculto: Comisiones (Escenario FX)</h3>
+    <div class="grid-3" style="margin-top:16px;gap:12px">
+      <div><div class="card-label">Comisiones PPR</div><div class="card-value danger-color">${fmtFull(fe.ppr.cum_fees)}</div></div>
+      <div><div class="card-label">Comisiones GBM</div><div class="card-value" style="color:var(--text-dim)">${fmtFull(fe.gbm.cum_fees)}</div></div>
+      <div><div class="card-label">Brecha de saldo final</div><div class="card-value danger-color">${fmtFull(balanceDiffFx)}</div></div>
+    </div>
+    <div style="margin-top:16px"><div class="card-label">Balance neto fiscal vs. comisiones</div><div class="card-value ${netEffectFx > 0 ? 'ppr-color' : 'danger-color'}">${netEffectFx > 0 ? '+' : ''}${fmtFull(netEffectFx)}</div></div>`;
+}
+
+function renderCharts() {
+  const years = DATA.pesos.ppr.map(d=>'Año '+d.year);
+
+  new Chart(document.getElementById('chart-balance-pesos'), {
+    type:'line', data:{labels:years, datasets:[
+      {label:'PPR (neto comisiones)',data:DATA.pesos.ppr.map(d=>d.balance),borderColor:'#34d399',backgroundColor:'rgba(52,211,153,0.1)',fill:true,tension:0.3,pointRadius:2},
+      {label:'GBM Directo (neto comisiones)',data:DATA.pesos.gbm.map(d=>d.balance),borderColor:'#60a5fa',backgroundColor:'rgba(96,165,250,0.1)',fill:true,tension:0.3,pointRadius:2},
+      {label:'Aportaciones Acumuladas',data:DATA.pesos.gbm.map(d=>d.cum_contributions),borderColor:'#8892a4',borderDash:[5,5],fill:false,tension:0.3,pointRadius:0},
+    ]}, options:{...chartDefaults,plugins:{...chartDefaults.plugins,title:{display:true,text:'Evolución del Saldo (MXN) — Con Comisiones',color:'#e2e6ed',font:{family:'DM Sans',size:14,weight:600}}}}
+  });
+
+  // Fee accumulation chart
+  new Chart(document.getElementById('chart-fees-pesos'), {
+    type:'line', data:{labels:years, datasets:[
+      {label:'Comisiones Acum. PPR',data:DATA.pesos.ppr.map(d=>d.cum_fees),borderColor:'#ef4444',backgroundColor:'rgba(239,68,68,0.1)',fill:true,tension:0.3,pointRadius:2},
+      {label:'Comisiones Acum. GBM',data:DATA.pesos.gbm.map(d=>d.cum_fees),borderColor:'#8892a4',backgroundColor:'rgba(136,146,164,0.05)',fill:true,tension:0.3,pointRadius:2},
+      {label:'Ahorro Fiscal Acum. PPR',data:DATA.pesos.ppr.map(d=>d.cum_tax_saved),borderColor:'#34d399',borderDash:[5,5],fill:false,tension:0.3,pointRadius:0},
+    ]}, options:{...chartDefaults,plugins:{...chartDefaults.plugins,title:{display:true,text:'Comisiones Acumuladas vs. Ahorro Fiscal — El Punto de Cruce',color:'#e2e6ed',font:{family:'DM Sans',size:14,weight:600}}}}
+  });
+
+  new Chart(document.getElementById('chart-tax-pesos'), {
+    type:'bar', data:{labels:years, datasets:[
+      {label:'Ahorro ISR Anual (PPR)',data:DATA.pesos.ppr.map(d=>d.tax_saved_year),backgroundColor:'rgba(52,211,153,0.6)',borderRadius:4},
+    ]}, options:{...chartDefaults,plugins:{...chartDefaults.plugins,title:{display:true,text:'Beneficio Fiscal Anual por Deducción PPR',color:'#e2e6ed',font:{family:'DM Sans',size:14,weight:600}}}}
+  });
+
+  // FX charts
+  new Chart(document.getElementById('chart-balance-fx'), {
+    type:'line', data:{labels:years, datasets:[
+      {label:'PPR (MXN equiv.)',data:DATA.fx.ppr.map(d=>d.balance_mxn),borderColor:'#34d399',backgroundColor:'rgba(52,211,153,0.1)',fill:true,tension:0.3,pointRadius:2},
+      {label:'GBM Directo (MXN equiv.)',data:DATA.fx.gbm.map(d=>d.balance_mxn),borderColor:'#60a5fa',backgroundColor:'rgba(96,165,250,0.1)',fill:true,tension:0.3,pointRadius:2},
+    ]}, options:{...chartDefaults,plugins:{...chartDefaults.plugins,title:{display:true,text:'Evolución del Saldo (USD→MXN) — Con Comisiones',color:'#e2e6ed',font:{family:'DM Sans',size:14,weight:600}}}}
+  });
+
+  new Chart(document.getElementById('chart-fees-fx'), {
+    type:'line', data:{labels:years, datasets:[
+      {label:'Comisiones PPR (MXN)',data:DATA.fx.ppr.map(d=>d.cum_fees),borderColor:'#ef4444',backgroundColor:'rgba(239,68,68,0.1)',fill:true,tension:0.3,pointRadius:2},
+      {label:'Comisiones GBM (MXN)',data:DATA.fx.gbm.map(d=>d.cum_fees),borderColor:'#8892a4',backgroundColor:'rgba(136,146,164,0.05)',fill:true,tension:0.3,pointRadius:2},
+      {label:'Ahorro Fiscal PPR',data:DATA.fx.ppr.map(d=>d.cum_tax_saved),borderColor:'#34d399',borderDash:[5,5],fill:false,tension:0.3,pointRadius:0},
+    ]}, options:{...chartDefaults,plugins:{...chartDefaults.plugins,title:{display:true,text:'Comisiones vs. Ahorro Fiscal (Escenario FX)',color:'#e2e6ed',font:{family:'DM Sans',size:14,weight:600}}}}
+  });
+
+  new Chart(document.getElementById('chart-tc'), {
+    type:'line', data:{labels:years, datasets:[{label:'Tipo de Cambio (MXN/USD)',data:DATA.fx.ppr.map(d=>d.tc),borderColor:'#f59e0b',backgroundColor:'rgba(245,158,11,0.1)',fill:true,tension:0.3,pointRadius:2}]},
+    options:{...chartDefaults,plugins:{...chartDefaults.plugins,title:{display:true,text:'Proyección del Tipo de Cambio MXN/USD',color:'#e2e6ed',font:{family:'DM Sans',size:14,weight:600}}},
+    scales:{...chartDefaults.scales,y:{...chartDefaults.scales.y,ticks:{...chartDefaults.scales.y.ticks,callback:v=>'$'+v.toFixed(1)}}}}
+  });
+}
+
+function renderExitAnalysis() {
+  const pe = DATA.pesos.exit;
+  document.getElementById('exit-ppr-pesos').innerHTML = `
+    <h3 style="margin-bottom:16px;color:var(--ppr)">PPR <span class="legal-ref">Art. 93 fr. IV + Art. 151 fr. V</span></h3>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div><span class="card-label">Retiro fuerte (20%)</span><br><span style="font-family:'DM Mono';font-size:1.1rem">${fmtFull(pe.ppr.lump_sum_gross)}</span> <span class="card-sub">→ ISR: ${fmtFull(pe.ppr.lump_sum_tax)} → <strong class="ppr-color">Neto: ${fmtFull(pe.ppr.lump_sum_net)}</strong></span></div>
+      <div><span class="card-label">Pensión mensual (80% en 20 años)</span><br><span style="font-family:'DM Mono';font-size:1.1rem">${fmtFull(pe.ppr.monthly_pension_gross)}</span> <span class="card-sub">bruto → <strong class="ppr-color">${fmtFull(pe.ppr.monthly_pension_net)}</strong> neto</span></div>
+      <div><span class="card-label">Ahorro fiscal acumulado (entrada)</span><br><span style="font-family:'DM Mono'" class="ppr-color">${fmtFull(pe.ppr.cum_tax_saved_entry)}</span></div>
+      <div><span class="card-label">Comisiones acumuladas (33 años)</span><br><span style="font-family:'DM Mono'" class="danger-color">${fmtFull(pe.ppr.cum_fees)}</span></div>
+      <div><span class="card-label">ISR por retiros anticipados</span><br><span style="font-family:'DM Mono'" class="danger-color">${fmtFull(pe.ppr.cum_withdrawal_tax)}</span> <span class="legal-ref">Art. 142 fr. XVIII</span></div>
+    </div>`;
+
+  document.getElementById('exit-gbm-pesos').innerHTML = `
+    <h3 style="margin-bottom:16px;color:var(--gbm)">GBM Directo <span class="legal-ref">Art. 129 LISR</span></h3>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div><span class="card-label">Retiro fuerte (20%)</span><br><span style="font-family:'DM Mono';font-size:1.1rem">${fmtFull(pe.gbm.lump_sum_gross)}</span> <span class="card-sub">→ ISR: ${fmtFull(pe.gbm.lump_sum_tax)} → <strong class="gbm-color">Neto: ${fmtFull(pe.gbm.lump_sum_net)}</strong></span></div>
+      <div><span class="card-label">Pensión mensual (80% en 20 años)</span><br><span style="font-family:'DM Mono';font-size:1.1rem">${fmtFull(pe.gbm.monthly_pension_gross)}</span> <span class="card-sub">bruto → <strong class="gbm-color">${fmtFull(pe.gbm.monthly_pension_net)}</strong> neto</span></div>
+      <div><span class="card-label">Ganancia real como % del saldo</span><br><span style="font-family:'DM Mono'">${pe.gbm.real_gain_pct}%</span> <span class="card-sub">(solo esta porción paga ${(pe.gbm.final_tax_rate*100)}%)</span></div>
+      <div><span class="card-label">Comisiones acumuladas (33 años)</span><br><span style="font-family:'DM Mono'" style="color:var(--text-dim)">${fmtFull(pe.gbm.cum_fees)}</span></div>
+      <div><span class="card-label">ISR por retiros anticipados</span><br><span style="font-family:'DM Mono'" class="gbm-color">${fmtFull(pe.gbm.cum_withdrawal_tax)}</span></div>
+    </div>`;
+
+  const fe = DATA.fx.exit;
+  document.getElementById('exit-ppr-fx').innerHTML = `
+    <h3 style="margin-bottom:16px;color:var(--ppr)">PPR (Escenario FX)</h3>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div><span class="card-label">Saldo final</span><br><span style="font-family:'DM Mono';font-size:1.1rem">USD ${fmtFull(fe.ppr.final_balance_usd)}</span> <span class="card-sub">= MXN ${fmtFull(fe.ppr.final_balance_mxn)}</span></div>
+      <div><span class="card-label">Retiro fuerte neto</span><br><span class="ppr-color" style="font-family:'DM Mono';font-size:1.1rem">${fmtFull(fe.ppr.lump_sum_net)}</span></div>
+      <div><span class="card-label">Pensión mensual neta</span><br><span class="ppr-color" style="font-family:'DM Mono';font-size:1.1rem">${fmtFull(fe.ppr.monthly_pension_net)}</span></div>
+      <div><span class="card-label">Comisiones acumuladas</span><br><span class="danger-color" style="font-family:'DM Mono'">${fmtFull(fe.ppr.cum_fees)}</span></div>
+    </div>`;
+
+  document.getElementById('exit-gbm-fx').innerHTML = `
+    <h3 style="margin-bottom:16px;color:var(--gbm)">GBM Directo (Escenario FX)</h3>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div><span class="card-label">Saldo final</span><br><span style="font-family:'DM Mono';font-size:1.1rem">USD ${fmtFull(fe.gbm.final_balance_usd)}</span> <span class="card-sub">= MXN ${fmtFull(fe.gbm.final_balance_mxn)}</span></div>
+      <div><span class="card-label">Retiro fuerte neto</span><br><span class="gbm-color" style="font-family:'DM Mono';font-size:1.1rem">${fmtFull(fe.gbm.lump_sum_net)}</span></div>
+      <div><span class="card-label">Pensión mensual neta</span><br><span class="gbm-color" style="font-family:'DM Mono';font-size:1.1rem">${fmtFull(fe.gbm.monthly_pension_net)}</span></div>
+      <div><span class="card-label">Comisiones acumuladas</span><br><span style="font-family:'DM Mono';color:var(--text-dim)">${fmtFull(fe.gbm.cum_fees)}</span></div>
+    </div>`;
+}
+
+function renderWithdrawalAnalysis() {
+  const pe = DATA.pesos.exit;
+  document.getElementById('withdrawal-analysis-pesos').innerHTML = `
+    <div class="callout callout-warning">
+      <strong>Retiro Año 3 — $60,000 (Percance personal)</strong><br>
+      <strong>PPR:</strong> Art. 142 fr. XVIII. El retiro se acumula a ingresos del ejercicio. Se divide entre 3 años → $20,000 anualizados se suman a la base gravable. El resto se grava a tasa efectiva.<br>
+      <strong>GBM:</strong> Venta de unidades del ETF. 10% sobre ganancia real. En el año 3 la apreciación es mínima → ISR bajo.
+    </div>
+    <div class="callout callout-warning">
+      <strong>Retiro Año 10 — $80,000 (Embarazo)</strong><br>
+      <strong>PPR:</strong> Art. 142 fr. XVIII, dividido entre 5 años (tope). Ingresos de $1.3M → tasa marginal ~30%, retiro proporcionalmente más costoso.<br>
+      <strong>GBM:</strong> Mayor ganancia acumulada pero 10% fijo sobre ganancia real. Predecible.
+    </div>
+    <div class="callout callout-warning">
+      <strong>Retiro Año 20 — $80,000 (Apendicitis)</strong><br>
+      <strong>PPR:</strong> +5 años desde apertura → tasa promedio de 5 ejercicios anteriores. Ingresos ~$780k → tasa marginal menor pero distorsión por monto acumulado.<br>
+      <strong>GBM:</strong> Tasa ya al 12% pero fija. Ganancia real alta por mayor tiempo de apreciación.
+    </div>
+    <div class="grid-2" style="margin-top:16px">
+      <div class="card"><div class="card-label">Total ISR retiros anticipados — PPR</div><div class="card-value danger-color">${fmtFull(pe.ppr.cum_withdrawal_tax)}</div><div class="card-sub">Art. 142 fr. XVIII — acumulable</div></div>
+      <div class="card"><div class="card-label">Total ISR retiros anticipados — GBM</div><div class="card-value gbm-color">${fmtFull(pe.gbm.cum_withdrawal_tax)}</div><div class="card-sub">Art. 129 — 10% definitivo</div></div>
+    </div>`;
+}
+
+function renderTables() {
+  let html = `<thead><tr><th>Año</th><th>Edad</th><th>Aport.</th><th>Extra</th><th>PPR Saldo</th><th>PPR Com. Acum.</th><th>PPR ISR Ahorrado</th><th>GBM Saldo</th><th>GBM Com. Acum.</th></tr></thead><tbody>`;
+  DATA.pesos.ppr.forEach((p,i) => {
+    const g = DATA.pesos.gbm[i];
+    const isW = [4,11,21].includes(p.year);
+    const rs = isW ? 'style="background:rgba(239,68,68,0.08)"' : (p.extra>0?'style="background:rgba(52,211,153,0.05)"':'');
+    html += `<tr ${rs}><td>${p.year}</td><td>${p.age}</td><td>${fmtFull(p.annual_contrib)}</td><td>${p.extra>0?fmtFull(p.extra):'—'}</td><td class="ppr-color">${fmtFull(p.balance)}</td><td class="danger-color">${fmtFull(p.cum_fees)}</td><td>${fmtFull(p.tax_saved_year)}</td><td class="gbm-color">${fmtFull(g.balance)}</td><td>${fmtFull(g.cum_fees)}</td></tr>`;
+  });
+  document.getElementById('table-pesos').innerHTML = html + '</tbody>';
+
+  let hfx = `<thead><tr><th>Año</th><th>Edad</th><th>TC</th><th>PPR MXN</th><th>PPR Com.</th><th>GBM MXN</th><th>GBM Com.</th></tr></thead><tbody>`;
+  DATA.fx.ppr.forEach((p,i) => {
+    const g = DATA.fx.gbm[i];
+    hfx += `<tr><td>${p.year}</td><td>${p.age}</td><td>$${p.tc.toFixed(2)}</td><td class="ppr-color">${fmtFull(p.balance_mxn)}</td><td class="danger-color">${fmtFull(p.cum_fees)}</td><td class="gbm-color">${fmtFull(g.balance_mxn)}</td><td>${fmtFull(g.cum_fees)}</td></tr>`;
+  });
+  document.getElementById('table-fx').innerHTML = hfx + '</tbody>';
+}
+
+function renderVerdict() {
+  const pe = DATA.pesos.exit;
+  const feeDiff = pe.ppr.cum_fees - pe.gbm.cum_fees;
+  const balanceDiff = pe.gbm.final_balance - pe.ppr.final_balance;
+  const pensionDiffMonthly = pe.gbm.monthly_pension_net - pe.ppr.monthly_pension_net;
+  const lumpDiff = pe.gbm.lump_sum_net - pe.ppr.lump_sum_net;
+  const taxSaved = pe.ppr.cum_tax_saved_entry;
+
+  document.getElementById('verdict-section').innerHTML = `
+    <div class="section-title">Veredicto Analítico (v2 — Con Comisiones)</div>
+    <div class="callout callout-danger">
+      <strong>Las comisiones invierten el resultado. GBM directo gana esta simulación.</strong><br><br>
+      <strong>1. Erosión por comisiones:</strong> El PPR acumuló ${fmtFull(pe.ppr.cum_fees)} en comisiones de administración vs. ${fmtFull(pe.gbm.cum_fees)} en GBM. La diferencia de ${fmtFull(feeDiff)} se amplifica exponencialmente por el efecto compuesto: cada peso que se va en comisiones deja de generar rendimientos futuros. El saldo final del PPR es ${fmtFull(balanceDiff)} menor que el de GBM.<br><br>
+      <strong>2. El beneficio fiscal NO compensa:</strong> El PPR generó ${fmtFull(taxSaved)} en ahorro fiscal por deducciones a la entrada. Pero las comisiones extra del PPR vs. GBM suman ${fmtFull(feeDiff)}. Las comisiones superan al beneficio fiscal por un factor de ${(feeDiff/taxSaved).toFixed(1)}x.<br><br>
+      <strong>3. Pensión mensual neta:</strong> GBM entrega ${fmtFull(pensionDiffMonthly)} más al mes que el PPR (${fmtFull(pe.gbm.monthly_pension_net)} vs. ${fmtFull(pe.ppr.monthly_pension_net)}). A 20 años de retiro, eso son ${fmtFull(pensionDiffMonthly * 12 * 20)} adicionales en el bolsillo.<br><br>
+      <strong>4. Retiro fuerte:</strong> GBM entrega ${fmtFull(lumpDiff)} más en el lump sum del 20%, incluso pagando el 12% sobre ganancia real. La exención fiscal del PPR al retiro no compensa el menor saldo acumulado.<br><br>
+      <strong>5. Flexibilidad:</strong> Los retiros anticipados le costaron ${fmtFull(pe.ppr.cum_withdrawal_tax)} al PPR vs. ${fmtFull(pe.gbm.cum_withdrawal_tax)} al GBM. La rigidez del PPR sigue siendo un costo adicional.
+    </div>
+    <div class="callout callout-info">
+      <strong>Recomendación actualizada para tu amiga:</strong><br><br>
+      Con comisiones del 1.5%–2.0%, el PPR tradicional destruye valor neto a largo plazo. La estrategia óptima sería:<br><br>
+      <strong>Opción A (si existe PPR de bajo costo):</strong> Buscar un PPR con comisión menor al 0.5% anual (algunas casas de bolsa como GBM o Kuspit ofrecen PPR con comisiones bajas). En ese caso, la ventaja fiscal sí domina.<br><br>
+      <strong>Opción B (pragmática):</strong> Invertir directamente en GBM en un ETF del S&P 500 (VOO/IVV). Pierde la deducción fiscal pero gana en rendimiento neto, flexibilidad de retiro, y predecibilidad fiscal (10-12% fijo).<br><br>
+      <strong>Opción C (híbrida):</strong> PPR de bajo costo hasta el tope deducible + excedente en GBM directo. Si no hay PPR de bajo costo disponible, todo a GBM.
+    </div>`;
+}
+
+function renderFootnotes() {
+  document.getElementById('footnotes').innerHTML = `
+    <strong>Notas metodológicas (v2)</strong><br>
+    1. <strong>Comisión PPR:</strong> 1.5% anual sobre saldo los primeros 15 años, 2.0% los años 16-33. Representa el rango alto de aseguradoras/AFOREs mexicanas. PPRs de casas de bolsa pueden ser significativamente menores (0.3%–0.8%).<br>
+    2. <strong>Comisión GBM:</strong> 0.25% anualizado estimado (comisiones por operación + spread del ETF). No incluye el TER del ETF (~0.03% para VOO).<br>
+    3. Las comisiones se aplican como reducción del rendimiento neto anual: rendimiento_neto = rendimiento_bruto − comisión.<br>
+    4. El efecto compuesto de las comisiones es no lineal: una diferencia de 1.25pp anual se convierte en una brecha masiva a 33 años.<br>
+    5. La tarifa ISR Art. 152 se basa en la tabla 2024 sin actualización anual por inflación.<br>
+    6. La exención de 15 SMG diarios (Art. 93 fr. IV) se proyectó al 5.5% anual de inflación.<br>
+    7. Tipo de cambio: depreciación lineal al 3.5% anual (simplificación).<br>
+    8. <strong>Seed aleatoria: 42.</strong> Aportaciones extras en años: ${DATA.params.extra_years.join(', ')}.<br>
+    9. El Art. 185 LISR (estímulo fiscal adicional, tope $152,000) no se modeló.<br>
+    10. <strong>Caveat crucial:</strong> El resultado es altamente sensible a la comisión del PPR. Si la comisión fuera 0.5% en lugar de 1.5%-2.0%, el PPR probablemente ganaría.
+  `;
+}
+
+renderParams(); renderEvents(); renderKPIs(); renderFeeErosion(); renderCharts();
+renderExitAnalysis(); renderWithdrawalAnalysis(); renderTables(); renderVerdict(); renderFootnotes();
+</script>
+</body>
+</html>
